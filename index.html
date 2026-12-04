@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Family journal</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2714%27 fill=%27%23d7673c%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=e96aa19490">
+<style>
+#lock{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#faf8f2;color:#183f39;font:15px system-ui,-apple-system,'Segoe UI',sans-serif}
+#lock .box{width:100%;max-width:420px;border:1px solid #dedfd5;border-radius:12px;background:#fffefa;padding:38px 34px;text-align:left;box-shadow:0 10px 40px rgba(24,63,57,.06)}
+#lock .mark{font-size:34px;color:#d7673c;line-height:1}
+#lock .eb{font-size:10px;letter-spacing:2.4px;font-weight:700;color:#d7673c;margin:18px 0 6px}
+#lock h1{font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:40px;letter-spacing:-1px;margin:0 0 10px;line-height:1.1}
+#lock p{color:#6a7770;font-size:13px;line-height:1.6;margin:0 0 22px}
+#lock label.f{display:block;font-size:11px;letter-spacing:1px;font-weight:600;margin-bottom:6px}
+#lock input[type=password]{width:100%;box-sizing:border-box;border:1px solid #dedfd5;border-radius:6px;padding:13px 14px;font:inherit;background:#fff;color:#183f39}
+#lock input[type=password]:focus{outline:3px solid #e7a55a;outline-offset:2px}
+#lock .rem{display:flex;gap:8px;align-items:center;font-size:12px;color:#6a7770;margin:14px 0 20px;cursor:pointer}
+#lock button{width:100%;border:0;border-radius:6px;padding:14px 18px;background:#d7673c;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}
+#lock button[disabled]{opacity:.6;cursor:wait}
+#lock .err{color:#9a3f1e;background:#fbefe7;border-radius:6px;padding:9px 12px;font-size:12px;margin:14px 0 0}
+#lock .small{font-size:11px;color:#8a948d;margin:18px 0 0}
+#lock-out{position:fixed;left:16px;bottom:20px;z-index:30;background:#fffefa;border:1px solid #dedfd5;color:#183f39;border-radius:20px;padding:8px 13px;font:12px system-ui,sans-serif;cursor:pointer}
+@media print{#lock-out{display:none}}
+</style>
+</head>
+<body>
+<div id="lock">
+  <form class="box" id="lock-form" autocomplete="off">
+    <div class="mark">✺</div>
+    <div class="eb">PRIVATE</div>
+    <h1>Family journal</h1>
+    <p>This journal is private. Enter the password to open it.</p>
+    <label class="f" for="pw">PASSWORD</label>
+    <input id="pw" type="password" autocomplete="current-password" required autofocus>
+    <label class="rem"><input id="remember" type="checkbox"> Remember on this device</label>
+    <button id="go" type="submit">Open the journal</button>
+    <div class="err" id="err" role="alert" hidden></div>
+    <p class="small">Nothing is sent anywhere: the password is checked in your browser.</p>
+  </form>
+</div>
+<script>
+(function () {
+  'use strict';
+  var CFG = {"id":"52274ae2","salt":"OAzw8pziLdxmrWl58WUeFQ==","iter":600000,"images":["p1","p2","p3","p4","p5","p6","p7","p8"],"v":"e96aa19490"};
+  var KEY_NAME = 'fj-key-' + CFG.id;
+  var subtle = window.crypto && window.crypto.subtle;
+  var form = document.getElementById('lock-form'), err = document.getElementById('err'), go = document.getElementById('go');
+  function showErr(m) { err.textContent = m; err.hidden = false; go.disabled = false; go.textContent = 'Open the journal'; }
+  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function loadPayload(name) {
+    window.__ENC = window.__ENC || {};
+    if (window.__ENC[name]) return Promise.resolve(window.__ENC[name]);
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script'); s.src = 'enc/' + name + '.js?v=' + CFG.v;
+      s.onload = function () { window.__ENC[name] ? res(window.__ENC[name]) : rej(new Error('missing ' + name)); };
+      s.onerror = function () { rej(new Error('load ' + name)); };
+      document.head.appendChild(s);
+    });
+  }
+  function decrypt(key, name) {
+    return loadPayload(name).then(function (b) {
+      var u = unb64(b);
+      return subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, key, u.subarray(12));
+    }).then(function (buf) { return new TextDecoder().decode(buf); });
+  }
+  function deriveKey(pw) {
+    return subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+      return subtle.deriveKey({ name: 'PBKDF2', salt: unb64(CFG.salt), iterations: CFG.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+    });
+  }
+  function importStored(raw) { return subtle.importKey('raw', unb64(raw), { name: 'AES-GCM' }, true, ['decrypt']); }
+  function runScript(code) { var s = document.createElement('script'); s.textContent = code; document.body.appendChild(s); }
+  function forget() { try { sessionStorage.removeItem(KEY_NAME); localStorage.removeItem(KEY_NAME); } catch (e) {} }
+  function open(key, remember) {
+    return decrypt(key, 'p0').then(function (core) {
+      var C = JSON.parse(core);
+      return subtle.exportKey('raw', key).then(function (raw) {
+        var r = b64(new Uint8Array(raw));
+        try { sessionStorage.setItem(KEY_NAME, r); if (remember) localStorage.setItem(KEY_NAME, r); } catch (e) {}
+        go.textContent = 'Opening…';
+        return Promise.all(CFG.images.map(function (n) { return decrypt(key, n); })).then(function (imgs) {
+          document.body.innerHTML = C.shell;
+          runScript(C.data);
+          imgs.forEach(runScript);
+          runScript(C.app);
+          var b = document.createElement('button'); b.id = 'lock-out'; b.type = 'button'; b.textContent = 'Lock';
+          b.title = 'Forget the password on this device and lock the journal';
+          b.onclick = function () { forget(); location.reload(); };
+          document.body.appendChild(b);
+        });
+      });
+    });
+  }
+  if (!subtle) { showErr('This browser cannot open the journal (it needs a secure https page and a modern browser).'); return; }
+  var stored = null; try { stored = sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME); } catch (e) {}
+  if (stored) {
+    go.disabled = true; go.textContent = 'Opening…';
+    importStored(stored).then(function (k) { return open(k, false); }).catch(function () { forget(); go.disabled = false; go.textContent = 'Open the journal'; });
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); err.hidden = true; go.disabled = true; go.textContent = 'Checking…';
+    var pw = document.getElementById('pw').value;
+    deriveKey(pw).then(function (k) {
+      return decrypt(k, 'p0').then(function () { return k; }, function (x) { if (x && /load|missing/.test(x.message)) throw x; throw new Error('bad'); });
+    }).then(function (k) { return open(k, document.getElementById('remember').checked); })
+      .catch(function (x) { showErr(x && x.message === 'bad' ? 'That password didn\u2019t work. Please try again.' : 'The journal could not be opened. Check your connection and try again.'); });
+  });
+})();
+</script>
+
+</body>
+</html>
